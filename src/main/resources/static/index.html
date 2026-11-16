@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factorio Blueprint Library</title>
+<style>
+:root{--bg:#1f2022;--panel:#2b2d30;--panel2:#35383c;--line:#44484d;--text:#e8e6e1;--muted:#9a9ea4;--accent:#f0a030;--accent-d:#c27c14;--bad:#e5645a;--ok:#6cc070}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,Segoe UI,sans-serif}
+header{background:var(--panel);border-bottom:2px solid var(--accent);padding:12px 20px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{font-size:20px;margin:0;font-weight:700}h2{font-size:17px;margin:0 0 8px}
+main{max-width:980px;margin:0 auto;padding:16px}
+input,select,textarea,button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:6px 9px}
+textarea{width:100%;resize:vertical}
+button{cursor:pointer}button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#1b1b1b;border-color:var(--accent);font-weight:600}
+button.danger{color:var(--bad)}button.sm{padding:2px 8px;font-size:13px}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.muted{color:var(--muted);font-size:13px}
+.bar{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:12px;margin-bottom:12px}
+.bar input,.bar select{min-width:0}
+.chips button{border-radius:12px;padding:1px 10px;font-size:13px}
+.chips button.on{background:var(--accent);color:#1b1b1b;border-color:var(--accent)}
+.card{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:10px 14px;margin-bottom:8px;cursor:pointer;display:flex;justify-content:space-between;gap:12px;align-items:center}
+.card:hover{background:var(--panel2)}
+.card b{font-size:16px}
+.badge{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:0 7px;font-size:12px;margin-right:6px}
+.likes{color:var(--accent);font-weight:600;white-space:nowrap}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--accent);border-radius:8px;padding:18px;width:min(720px,94vw);max-height:90vh}
+dialog::backdrop{background:rgba(0,0,0,.65)}
+label{display:block;margin:8px 0 2px;font-size:13px;color:var(--muted)}
+input.w,select.w{width:100%}
+pre.bp{background:#16171a;border:1px solid var(--line);border-radius:4px;padding:8px;max-height:110px;overflow:auto;white-space:pre-wrap;word-break:break-all;font:12px/1.4 Consolas,monospace;margin:4px 0}
+.media{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.media img,.media video{max-width:220px;max-height:160px;border-radius:4px;border:1px solid var(--line)}
+.review{border-top:1px solid var(--line);padding:8px 0}
+#toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:10px 16px;max-width:90vw;display:none;z-index:99;white-space:pre-line}
+#toast.err{border-color:var(--bad)}#toast.ok{border-color:var(--ok)}
+.pager{display:flex;gap:10px;align-items:center;justify-content:center;margin:12px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Factorio Blueprint Library</h1>
+  <div class="row">
+    <span id="who" class="muted">Not acting as anyone</span>
+    <span id="userChips" class="chips row"></span>
+    <input id="uid" type="number" min="1" placeholder="user id" style="width:90px" aria-label="User id">
+    <button id="setUser" class="sm">Use id</button>
+    <button id="regBtn" class="sm">Register</button>
+  </div>
+</header>
+
+<main>
+  <p class="muted">Demo identity only: the app sends your user id in the <code>X-User-Id</code> header. There is no login, passwords are only checked for format and stored as BCrypt hashes.</p>
+  <div class="bar">
+    <div class="row">
+      <input id="fTitle" placeholder="Title contains" aria-label="Title">
+      <input id="fAuthor" placeholder="Author username" aria-label="Author">
+      <select id="fCat" aria-label="Category"><option value="">All categories</option></select>
+      <input id="fMin" type="number" min="0" placeholder="Min likes" style="width:100px" aria-label="Minimum likes">
+      <select id="fSort" aria-label="Sort">
+        <option value="createdAt,desc">Newest</option><option value="createdAt,asc">Oldest</option>
+        <option value="likeCount,desc">Most liked</option><option value="title,asc">Title A-Z</option>
+      </select>
+      <select id="fSize" aria-label="Page size"><option>5</option><option selected>10</option><option>20</option></select>
+      <button id="search" class="primary">Search</button>
+      <button id="reset">Clear</button>
+      <button id="newPost" class="primary" style="margin-left:auto">+ New blueprint</button>
+    </div>
+    <div id="stats" class="chips row" style="margin-top:8px"></div>
+  </div>
+  <div id="list"></div>
+  <div class="pager"><button id="prev">Previous</button><span id="pageInfo" class="muted"></span><button id="next">Next</button></div>
+</main>
+
+<!-- Post detail -->
+<dialog id="detail"></dialog>
+
+<!-- Create / edit post -->
+<dialog id="postForm">
+  <h2 id="pfTitle">New blueprint</h2>
+  <label>Title</label><input id="pTitle" class="w" maxlength="100">
+  <label>Category</label><select id="pCat" class="w"></select>
+  <label>Blueprint string (starts with 0, then base64)</label><textarea id="pBp" rows="6"></textarea>
+  <div class="row" style="margin-top:12px;justify-content:flex-end"><button id="pCancel">Cancel</button><button id="pSave" class="primary">Save</button></div>
+</dialog>
+
+<!-- Register -->
+<dialog id="regForm">
+  <h2>Register</h2>
+  <label>Username (3-30)</label><input id="rUser" class="w">
+  <label>Email</label><input id="rMail" class="w" type="email">
+  <label>Password (8-72)</label><input id="rPass" class="w" type="password">
+  <div class="row" style="margin-top:12px;justify-content:flex-end"><button id="rCancel">Cancel</button><button id="rSave" class="primary">Create account</button></div>
+</dialog>
+
+<div id="toast" role="status"></div>
+
+<script>
+const CATS=["MINING","SMELTING","OIL","POWER","TRAINS","SCIENCE","MALL","DEFENSE","OTHER"];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=d=>d?new Date(d).toLocaleString():"";
+let me=null, page=0, last=true, openId=null, revPage=0;
+
+/* ---------- API helper: adds X-User-Id, turns error bodies into readable messages ---------- */
+async function api(path,opt={}){
+  const headers=opt.headers||{};
+  if(me) headers["X-User-Id"]=me.id;
+  if(opt.json!==undefined){headers["Content-Type"]="application/json";opt.body=JSON.stringify(opt.json);}
+  const r=await fetch(path,{method:opt.method||"GET",headers,body:opt.body});
+  if(r.status===204) return null;
+  let data=null; try{data=await r.json();}catch(e){}
+  if(!r.ok){
+    let msg=(data&&data.message)||("HTTP "+r.status);
+    if(data&&data.fieldErrors) msg+="\n"+Object.entries(data.fieldErrors).map(([k,v])=>k+": "+v).join("\n");
+    const e=new Error(msg); e.status=r.status; throw e;
+  }
+  return data;
+}
+function toast(msg,kind="ok"){const t=$("toast");t.textContent=msg;t.className=kind;t.style.display="block";clearTimeout(t._t);t._t=setTimeout(()=>t.style.display="none",kind==="err"?6000:2500);}
+const guard=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message,"err")}};
+const needUser=()=>{if(!me){toast("Pick a user first (top right)","err");return false}return true};
+
+/* ---------- identity ---------- */
+async function useUser(id){
+  const u=await api("/api/users/"+id);
+  me={id:u.id,username:u.username}; localStorage.setItem("uid",u.id);
+  $("who").textContent="Acting as "+u.username+" (#"+u.id+")"; $("who").style.color="var(--accent)";
+  if(openId) showPost(openId,true);
+}
+async function loadUserChips(){
+  const box=$("userChips"); box.innerHTML="";
+  const res=await Promise.all([1,2,3,4,5,6].map(i=>api("/api/users/"+i).catch(()=>null)));
+  res.filter(Boolean).forEach(u=>{const b=document.createElement("button");b.textContent=u.username;b.onclick=guard(()=>useUser(u.id));box.append(b);});
+}
+$("setUser").onclick=guard(async()=>{await useUser($("uid").value);toast("Switched user")});
+$("regBtn").onclick=()=>$("regForm").showModal();
+$("rCancel").onclick=()=>$("regForm").close();
+$("rSave").onclick=guard(async()=>{
+  const u=await api("/api/users",{method:"POST",json:{username:$("rUser").value,email:$("rMail").value,password:$("rPass").value}});
+  $("regForm").close(); await useUser(u.id); loadUserChips(); toast("Registered as "+u.username+" (#"+u.id+")");
+});
+
+/* ---------- list / search / pagination ---------- */
+CATS.forEach(c=>{$("fCat").add(new Option(c,c));$("pCat").add(new Option(c,c));});
+async function load(p=0){
+  page=p;
+  const q=new URLSearchParams();
+  if($("fTitle").value.trim())q.set("title",$("fTitle").value.trim());
+  if($("fAuthor").value.trim())q.set("author",$("fAuthor").value.trim());
+  if($("fCat").value)q.set("category",$("fCat").value);
+  if($("fMin").value!=="")q.set("minLikes",$("fMin").value);
+  q.set("sort",$("fSort").value);q.set("size",$("fSize").value);q.set("page",p);
+  const d=await api("/api/posts?"+q);
+  last=d.last;
+  $("list").innerHTML=d.content.length?"":'<p class="muted">No blueprints match.</p>';
+  d.content.forEach(p=>{
+    const c=document.createElement("div");c.className="card";c.tabIndex=0;
+    c.innerHTML=`<div><b>${esc(p.title)}</b><br><span class="badge">${esc(p.category)}</span><span class="muted">by ${esc(p.authorUsername)} · ${esc(fmt(p.createdAt))}</span></div><span class="likes">♥ ${p.likeCount}</span>`;
+    c.onclick=guard(()=>showPost(p.id));c.onkeydown=e=>{if(e.key==="Enter")c.click()};
+    $("list").append(c);
+  });
+  $("pageInfo").textContent=`Page ${d.page+1} of ${Math.max(d.totalPages,1)} · ${d.totalElements} total`;
+  $("prev").disabled=d.page===0;$("next").disabled=d.last;
+}
+async function loadStats(){
+  const s=await api("/api/posts/stats/categories");
+  $("stats").innerHTML='<span class="muted">Posts per category:</span>';
+  s.forEach(x=>{const b=document.createElement("button");b.textContent=x.category+" "+x.postCount;
+    b.className=$("fCat").value===x.category?"on":"";
+    b.onclick=guard(()=>{$("fCat").value=$("fCat").value===x.category?"":x.category;load(0);loadStats();});$("stats").append(b);});
+}
+$("search").onclick=guard(()=>load(0));
+$("reset").onclick=guard(()=>{["fTitle","fAuthor","fMin"].forEach(i=>$(i).value="");$("fCat").value="";$("fSort").selectedIndex=0;load(0);loadStats();});
+$("prev").onclick=guard(()=>load(page-1));$("next").onclick=guard(()=>load(page+1));
+document.querySelectorAll(".bar input").forEach(i=>i.onkeydown=e=>{if(e.key==="Enter")$("search").click()});
+$("fCat").onchange=guard(()=>{load(0);loadStats()});
+
+/* ---------- create / edit post ---------- */
+let editing=null;
+function openPostForm(p){
+  if(!needUser())return;
+  editing=p||null;$("pfTitle").textContent=p?"Edit blueprint":"New blueprint";
+  $("pTitle").value=p?p.title:"";$("pCat").value=p?p.category:"OTHER";$("pBp").value=p?p.blueprintString:"";
+  $("postForm").showModal();
+}
+$("newPost").onclick=()=>openPostForm();
+$("pCancel").onclick=()=>$("postForm").close();
+$("pSave").onclick=guard(async()=>{
+  const body={title:$("pTitle").value,category:$("pCat").value,blueprintString:$("pBp").value.trim()};
+  const r=editing?await api("/api/posts/"+editing.id,{method:"PUT",json:body}):await api("/api/posts",{method:"POST",json:body});
+  $("postForm").close();toast(editing?"Saved":"Created");
+  await load(page);loadStats();if(openId)showPost(r.id,true);else showPost(r.id);
+});
+
+/* ---------- post detail ---------- */
+async function showPost(id,keepOpen){
+  const p=await api("/api/posts/"+id);openId=id;
+  const mine=me&&me.id===p.authorId;
+  const d=$("detail");
+  d.innerHTML=`
+    <div class="row" style="justify-content:space-between"><h2>${esc(p.title)}</h2><button id="dClose" class="sm">Close</button></div>
+    <div><span class="badge">${esc(p.category)}</span><span class="muted">by ${esc(p.authorUsername)} · ${esc(fmt(p.createdAt))}</span></div>
+    <div class="row" style="margin:8px 0">
+      <span class="likes" id="pLikes">♥ ${p.likeCount}</span>
+      <button class="sm" id="pLike">Like</button><button class="sm" id="pUnlike">Unlike</button>
+      <button class="sm" id="pCopy">Copy blueprint</button>
+      ${mine?'<button class="sm" id="pEdit">Edit</button><button class="sm danger" id="pDel">Delete</button>':""}
+    </div>
+    <pre class="bp">${esc(p.blueprintString)}</pre>
+    <div class="media" id="media"></div>
+    ${mine?`<div class="row"><input type="file" id="file" accept=".png,.jpg,.jpeg,.mp4,.webm"><button class="sm" id="upBtn">Upload</button><span class="muted">png, jpg, mp4, webm</span></div>`:""}
+    <h2 style="margin-top:16px">Reviews</h2>
+    <div class="row"><textarea id="rvText" rows="2" placeholder="Write a review..." style="flex:1"></textarea><button id="rvAdd" class="primary">Post</button></div>
+    <div id="reviews"></div>
+    <div class="pager"><button id="rvPrev" class="sm">Previous</button><span id="rvInfo" class="muted"></span><button id="rvNext" class="sm">Next</button></div>`;
+  p.media.forEach(m=>{
+    const el=document.createElement(m.contentType.startsWith("video")?"video":"img");
+    el.src=m.url;el.title=m.originalFileName;if(el.tagName==="VIDEO")el.controls=true;else el.alt=m.originalFileName;
+    $("media").append(el);
+  });
+  $("dClose").onclick=()=>{d.close();openId=null;};
+  $("pLike").onclick=guard(async()=>{if(!needUser())return;const r=await api("/api/posts/"+id+"/likes",{method:"POST"});$("pLikes").textContent="♥ "+r.likeCount;load(page);});
+  $("pUnlike").onclick=guard(async()=>{if(!needUser())return;const r=await api("/api/posts/"+id+"/likes",{method:"DELETE"});$("pLikes").textContent="♥ "+r.likeCount;load(page);});
+  $("pCopy").onclick=guard(async()=>{await navigator.clipboard.writeText(p.blueprintString);toast("Blueprint string copied")});
+  if(mine){
+    $("pEdit").onclick=()=>openPostForm(p);
+    $("pDel").onclick=guard(async()=>{if(!confirm("Delete this blueprint, its reviews and media?"))return;await api("/api/posts/"+id,{method:"DELETE"});d.close();openId=null;toast("Deleted");load(0);loadStats();});
+    $("upBtn").onclick=guard(async()=>{
+      const f=$("file").files[0];if(!f){toast("Choose a file first","err");return;}
+      const fd=new FormData();fd.append("file",f);           // browser sets the multipart boundary itself
+      await api("/api/posts/"+id+"/media",{method:"POST",body:fd});toast("Uploaded");showPost(id,true);
+    });
+  }
+  $("rvAdd").onclick=guard(async()=>{if(!needUser())return;await api("/api/posts/"+id+"/reviews",{method:"POST",json:{text:$("rvText").value}});$("rvText").value="";loadReviews(0);});
+  $("rvPrev").onclick=guard(()=>loadReviews(revPage-1));$("rvNext").onclick=guard(()=>loadReviews(revPage+1));
+  await loadReviews(keepOpen?revPage:0);
+  if(!d.open)d.showModal();
+}
+async function loadReviews(p){
+  revPage=p;
+  const d=await api(`/api/posts/${openId}/reviews?page=${p}&size=5&sort=createdAt,desc`);
+  const box=$("reviews");box.innerHTML=d.content.length?"":'<p class="muted">No reviews yet.</p>';
+  d.content.forEach(r=>{
+    const el=document.createElement("div");el.className="review";
+    const mine=me&&me.id===r.authorId;
+    el.innerHTML=`<div class="muted">${esc(r.authorUsername)} · ${esc(fmt(r.createdAt))}</div><div class="rt">${esc(r.text)}</div>
+      <div class="row"><span class="likes">♥ ${r.likeCount}</span><button class="sm l">Like</button><button class="sm u">Unlike</button>${mine?'<button class="sm e">Edit</button>':""}</div>`;
+    const like=(m)=>guard(async()=>{if(!needUser())return;const x=await api("/api/reviews/"+r.id+"/likes",{method:m});el.querySelector(".likes").textContent="♥ "+x.likeCount;});
+    el.querySelector(".l").onclick=like("POST");el.querySelector(".u").onclick=like("DELETE");
+    if(mine)el.querySelector(".e").onclick=()=>{
+      el.querySelector(".rt").innerHTML=`<textarea rows="2">${esc(r.text)}</textarea><button class="sm primary sv">Save</button>`;
+      el.querySelector(".sv").onclick=guard(async()=>{await api("/api/reviews/"+r.id,{method:"PUT",json:{text:el.querySelector("textarea").value}});toast("Review updated");loadReviews(revPage);});
+    };
+    box.append(el);
+  });
+  $("rvInfo").textContent=`Page ${d.page+1} of ${Math.max(d.totalPages,1)}`;
+  $("rvPrev").disabled=d.page===0;$("rvNext").disabled=d.last;
+}
+
+/* ---------- start ---------- */
+(async()=>{
+  await loadUserChips();
+  const saved=localStorage.getItem("uid");
+  if(saved) await useUser(saved).catch(()=>localStorage.removeItem("uid"));
+  load(0);loadStats();
+})().catch(e=>toast(e.message,"err"));
+</script>
+</body>
+</html>
