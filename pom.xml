@@ -49,10 +49,17 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- Only BCryptPasswordEncoder, NOT the full Spring Security -->
+        <!-- Authentication and authorization (includes BCryptPasswordEncoder) -->
         <dependency>
-            <groupId>org.springframework.security</groupId>
-            <artifactId>spring-security-crypto</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-security</artifactId>
+        </dependency>
+
+        <!-- OpenAPI document + Swagger UI. 3.x is the Spring Boot 4 line -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>3.1.1</version>
         </dependency>
     </dependencies>
 

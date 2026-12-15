@@ -45,16 +45,17 @@ pre.bp{background:#16171a;border:1px solid var(--line);border-radius:4px;padding
 <header>
   <h1>Factorio Blueprint Library</h1>
   <div class="row">
-    <span id="who" class="muted">Not acting as anyone</span>
-    <span id="userChips" class="chips row"></span>
-    <input id="uid" type="number" min="1" placeholder="user id" style="width:90px" aria-label="User id">
-    <button id="setUser" class="sm">Use id</button>
+    <span id="who" class="muted">Not logged in</span>
+    <input id="lUser" placeholder="username" style="width:130px" aria-label="Username" autocomplete="username">
+    <input id="lPass" type="password" placeholder="password" style="width:130px" aria-label="Password" autocomplete="current-password">
+    <button id="login" class="sm">Log in</button>
+    <button id="logout" class="sm" hidden>Log out</button>
     <button id="regBtn" class="sm">Register</button>
   </div>
 </header>
 
 <main>
-  <p class="muted">Demo identity only: the app sends your user id in the <code>X-User-Id</code> header. There is no login, passwords are only checked for format and stored as BCrypt hashes.</p>
+  <p class="muted">Browsing is open to everyone. Log in to post, review, like or upload. Demo accounts: alice and bob, password password123.</p>
   <div class="bar">
     <div class="row">
       <input id="fTitle" placeholder="Title contains" aria-label="Title">
@@ -106,10 +107,11 @@ const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const fmt=d=>d?new Date(d).toLocaleString():"";
 let me=null, page=0, last=true, openId=null, revPage=0;
 
-/* ---------- API helper: adds X-User-Id, turns error bodies into readable messages ---------- */
+/* ---------- API helper: adds Basic auth, turns error bodies into readable messages ---------- */
 async function api(path,opt={}){
   const headers=opt.headers||{};
-  if(me) headers["X-User-Id"]=me.id;
+  headers["X-Requested-With"]="XMLHttpRequest";
+  if(me&&!headers.Authorization) headers.Authorization=me.auth;
   if(opt.json!==undefined){headers["Content-Type"]="application/json";opt.body=JSON.stringify(opt.json);}
   const r=await fetch(path,{method:opt.method||"GET",headers,body:opt.body});
   if(r.status===204) return null;
@@ -123,26 +125,28 @@ async function api(path,opt={}){
 }
 function toast(msg,kind="ok"){const t=$("toast");t.textContent=msg;t.className=kind;t.style.display="block";clearTimeout(t._t);t._t=setTimeout(()=>t.style.display="none",kind==="err"?6000:2500);}
 const guard=fn=>async(...a)=>{try{await fn(...a)}catch(e){toast(e.message,"err")}};
-const needUser=()=>{if(!me){toast("Pick a user first (top right)","err");return false}return true};
+const needUser=()=>{if(!me){toast("Log in first (top right)","err");return false}return true};
 
 /* ---------- identity ---------- */
-async function useUser(id){
-  const u=await api("/api/users/"+id);
-  me={id:u.id,username:u.username}; localStorage.setItem("uid",u.id);
-  $("who").textContent="Acting as "+u.username+" (#"+u.id+")"; $("who").style.color="var(--accent)";
-  if(openId) showPost(openId,true);
+// HTTP Basic: base64 of "username:password" (UTF-8). Kept in memory only, so a reload logs out.
+const basic=(u,p)=>"Basic "+btoa(String.fromCharCode(...new TextEncoder().encode(u+":"+p)));
+function showUser(){
+  $("who").textContent=me?"Logged in as "+me.username:"Not logged in";$("who").style.color=me?"var(--accent)":"";
+  ["lUser","lPass","login","regBtn"].forEach(i=>$(i).hidden=!!me);$("logout").hidden=!me;
 }
-async function loadUserChips(){
-  const box=$("userChips"); box.innerHTML="";
-  const res=await Promise.all([1,2,3,4,5,6].map(i=>api("/api/users/"+i).catch(()=>null)));
-  res.filter(Boolean).forEach(u=>{const b=document.createElement("button");b.textContent=u.username;b.onclick=guard(()=>useUser(u.id));box.append(b);});
+async function login(username,password){
+  const auth=basic(username,password);
+  const u=await api("/api/profile",{headers:{Authorization:auth}});
+  me={id:u.id,username:u.username,auth};$("lPass").value="";showUser();
 }
-$("setUser").onclick=guard(async()=>{await useUser($("uid").value);toast("Switched user")});
+$("login").onclick=guard(async()=>{await login($("lUser").value,$("lPass").value);toast("Logged in")});
+$("lPass").onkeydown=e=>{if(e.key==="Enter")$("login").click()};
+$("logout").onclick=()=>{me=null;showUser();toast("Logged out")};
 $("regBtn").onclick=()=>$("regForm").showModal();
 $("rCancel").onclick=()=>$("regForm").close();
 $("rSave").onclick=guard(async()=>{
   const u=await api("/api/users",{method:"POST",json:{username:$("rUser").value,email:$("rMail").value,password:$("rPass").value}});
-  $("regForm").close(); await useUser(u.id); loadUserChips(); toast("Registered as "+u.username+" (#"+u.id+")");
+  await login(u.username,$("rPass").value); $("rPass").value=""; $("regForm").close(); toast("Registered as "+u.username);
 });
 
 /* ---------- list / search / pagination ---------- */
@@ -249,9 +253,10 @@ async function loadReviews(p){
     const el=document.createElement("div");el.className="review";
     const mine=me&&me.id===r.authorId;
     el.innerHTML=`<div class="muted">${esc(r.authorUsername)} · ${esc(fmt(r.createdAt))}</div><div class="rt">${esc(r.text)}</div>
-      <div class="row"><span class="likes">♥ ${r.likeCount}</span><button class="sm l">Like</button><button class="sm u">Unlike</button>${mine?'<button class="sm e">Edit</button>':""}</div>`;
+      <div class="row"><span class="likes">♥ ${r.likeCount}</span><button class="sm l">Like</button><button class="sm u">Unlike</button>${mine?'<button class="sm e">Edit</button><button class="sm danger x">Delete</button>':""}</div>`;
     const like=(m)=>guard(async()=>{if(!needUser())return;const x=await api("/api/reviews/"+r.id+"/likes",{method:m});el.querySelector(".likes").textContent="♥ "+x.likeCount;});
     el.querySelector(".l").onclick=like("POST");el.querySelector(".u").onclick=like("DELETE");
+    if(mine)el.querySelector(".x").onclick=guard(async()=>{if(!confirm("Delete this review?"))return;await api("/api/reviews/"+r.id,{method:"DELETE"});toast("Review deleted");loadReviews(0);});
     if(mine)el.querySelector(".e").onclick=()=>{
       el.querySelector(".rt").innerHTML=`<textarea rows="2">${esc(r.text)}</textarea><button class="sm primary sv">Save</button>`;
       el.querySelector(".sv").onclick=guard(async()=>{await api("/api/reviews/"+r.id,{method:"PUT",json:{text:el.querySelector("textarea").value}});toast("Review updated");loadReviews(revPage);});
@@ -263,12 +268,7 @@ async function loadReviews(p){
 }
 
 /* ---------- start ---------- */
-(async()=>{
-  await loadUserChips();
-  const saved=localStorage.getItem("uid");
-  if(saved) await useUser(saved).catch(()=>localStorage.removeItem("uid"));
-  load(0);loadStats();
-})().catch(e=>toast(e.message,"err"));
+load(0).catch(e=>toast(e.message,"err"));loadStats().catch(e=>toast(e.message,"err"));
 </script>
 </body>
 </html>

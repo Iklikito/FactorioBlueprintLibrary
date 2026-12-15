@@ -64,6 +64,18 @@ public class ReviewService {
         return ReviewResponse.from(review);
     }
 
+    @Transactional(readOnly = true)
+    public ReviewResponse get(Long id) {
+        return ReviewResponse.from(findReview(id));
+    }
+
+    @Transactional
+    public void delete(Long id, Long callerId) {
+        Review review = findReview(id);
+        requireOwner(review, callerId);
+        reviewRepository.delete(review);
+    }
+
     @Transactional
     public LikeResponse like(Long id, Long callerId) {
         Review review = findReview(id);

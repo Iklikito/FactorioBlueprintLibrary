@@ -12,6 +12,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
+
 @Service
 public class MediaService {
 
@@ -46,6 +48,18 @@ public class MediaService {
         Media media = new Media(stored.originalFileName(), stored.storedFileName(), stored.contentType(), stored.size());
         post.addMedia(media);
         return MediaResponse.from(mediaRepository.save(media));
+    }
+
+    @Transactional
+    public void delete(Long mediaId, Long callerId) {
+        Media media = mediaRepository.findById(mediaId)
+                .orElseThrow(() -> new ResourceNotFoundException("Media", mediaId));
+        Post post = media.getPost();
+        if (!post.getAuthor().getId().equals(callerId)) {
+            throw new ForbiddenException("You can only delete media from your own posts");
+        }
+        post.getMedia().remove(media); // orphanRemoval deletes the row
+        fileStorageService.deleteAfterCommit(List.of(media.getStoredFileName()));
     }
 
     @Transactional(readOnly = true)

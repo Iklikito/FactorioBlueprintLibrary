@@ -14,6 +14,7 @@ mvn clean package && java -jar target/blueprint-library-1.0.0.jar
 ```
 
 - API: `http://localhost:8080`
+- Swagger UI: `http://localhost:8080/swagger-ui/index.html` (OpenAPI JSON at `/v3/api-docs`). Click **Authorize** and enter e.g. `alice` / `password123`.
 - H2 console: `http://localhost:8080/h2-console`
   JDBC URL `jdbc:h2:file:./data/blueprints`, user `sa`, empty password.
 - Database files are created in `./data/`, uploaded files in `./uploads/` (both git-ignored). Delete these folders to reset everything.
@@ -31,7 +32,8 @@ com.beans.blueprints
 ├── entity/       JPA entities (User, Post, Review, Media, Category enum)
 ├── dto/          records exposed to clients (requests + responses)
 ├── exception/    custom exceptions + @RestControllerAdvice
-└── config/       @Configuration (PasswordEncoder, storage properties) + seed data
+├── security/     UserDetails from the database, 401/403 handling
+└── config/       @Configuration (security rules, OpenAPI, PasswordEncoder, storage) + seed data
 ```
 
 **Why layers?** Each layer has one job and only talks to the one below it: controller → service → repository → database. Controllers never touch repositories; repositories contain no business rules. This makes each part testable and replaceable.
@@ -50,28 +52,35 @@ com.beans.blueprints
 - Custom `@Query` #2: posts per category (`GROUP BY`), returned through an interface projection.
 - `@EntityGraph(attributePaths = "author")` loads authors together with a page, avoiding the N+1 problem when mapping to DTOs.
 
-**Service layer.** Business rules live here: uniqueness checks, ownership checks (`post.author.id == X-User-Id`), like toggling, file handling.
+**Service layer.** Business rules live here: uniqueness checks, ownership checks (`post.author.id == caller id`), like toggling, file handling.
 - `@Transactional` on every method that writes, `@Transactional(readOnly = true)` on reads. Each business operation is atomic (all or nothing), and read-only lets Hibernate skip dirty checking.
 - Update methods do not call `save()`: the entity is managed, so dirty checking issues the `UPDATE` on commit.
 - Services return DTOs. Mapping happens **inside** the transaction because lazy fields can only be read while the persistence context is open (`spring.jpa.open-in-view=false`).
 - Like/unlike are idempotent: `Set.add` returns `false` if the user already liked it, so repeating the call changes nothing.
 
-**Controller layer.** Thin: bind HTTP to a service call. `@PathVariable` (ids), `@RequestParam` (filters, file), `@RequestBody` (JSON) with `@Valid`, `@RequestHeader("X-User-Id")` for the caller, `Pageable` for paging/sorting.
+**Controller layer.** Thin: bind HTTP to a service call. `@PathVariable` (ids), `@RequestParam` (filters, file), `@RequestBody` (JSON) with `@Valid`, `@AuthenticationPrincipal` for the caller, `Pageable` for paging/sorting.
 
 **DTOs (records).** Entities are never returned: that would leak the password hash, produce infinite recursion (Post→Review→Post...), trigger lazy-loading errors, and tie the public API to the database schema. List endpoints return `PostSummaryResponse` without the (possibly huge) blueprint string. Bean-validation annotations sit on the request records.
 
-**Exceptions.** `GlobalExceptionHandler` (`@RestControllerAdvice`) maps exceptions to JSON errors: 400 validation/bad input, 401 missing `X-User-Id`, 403 not your post/review, 404 missing entity, 409 duplicate username/email, 413 file too large.
+**Exceptions.** `GlobalExceptionHandler` (`@RestControllerAdvice`) maps exceptions to JSON errors: 400 validation/bad input, 401 missing/wrong credentials, 403 not your post/review, 404 missing entity, 409 duplicate username/email, 413 file too large.
 
 **File upload.** `FileStorageService` is the only class that touches the disk. It rejects empty files and non-allowed content types (png, jpg, mp4, webm), saves under a server-generated `UUID.ext` name (no collisions, no path traversal because the client's file name is never used as a path), checks the resolved path stays inside the upload directory, and the `Media` row stores the original name, stored name, type and size. If the DB transaction rolls back, the file is removed; when a post is deleted, its files are removed after the commit.
 
 **Constructor injection everywhere**: fields are `final`, no `@Autowired` field injection anywhere.
 
-### Authentication: a deliberate simplification
+### Security
 
-There is **no Spring Security**. Passwords are stored as BCrypt hashes (`spring-security-crypto` only), and the caller is identified by an `X-User-Id` header on write endpoints. Services check that the caller owns the post/review before edit/delete. This is **not real authentication**: anyone can send any user id. The course requirements do not cover security, so this keeps the focus on the layered architecture; a production system would use login + JWT/session with Spring Security and derive the user from the token.
+- **HTTP Basic, stateless.** Every protected request carries the credentials; the server keeps no session. There is therefore **no logout endpoint**: the client just stops sending the header. Basic only encodes the password, so a real deployment needs HTTPS.
+- **CSRF disabled.** CSRF abuses credentials the browser attaches automatically, such as session cookies; this API uses none, and the web page adds the header itself.
+- **Database users.** `DatabaseUserDetailsService` loads a user by username; Spring Security checks the password with BCrypt.
+- **Authentication vs ownership.** `SecurityConfig` decides whether you must be logged in; the services decide whether the post/review is yours (403). The caller id comes from the authenticated principal, never from the request.
+- **401/403 as JSON.** Security filters run before controllers, so `SecurityErrorHandler` forwards their exceptions to `GlobalExceptionHandler`.
+- **Public:** reading posts, reviews, media and usernames; registering; Swagger UI. The H2 console is left open for development (local connections only by default).
+- **Account deletion** removes the user's posts, reviews, likes and files in one transaction and corrects like counts.
+- **JSON only** applies to API data. File upload stays `multipart/form-data` and download returns the raw bytes, avoiding Base64 overhead and keeping video seeking.
 
 ### Known limitations (honest list)
-- `X-User-Id` can be forged (see above).
+- No rate limiting on login attempts, and no HTTPS in this local setup.
 - The content type of an upload is the one the client claims; files are not sniffed for magic bytes.
 - `likeCount` is recomputed from the set inside a transaction, but two simultaneous likes on the same post could still race; a production version would add `@Version` (optimistic locking).
 - `%` and `_` in the title filter are not escaped, so they act as SQL wildcards.
@@ -80,20 +89,26 @@ There is **no Spring Security**. Passwords are stored as BCrypt hashes (`spring-
 
 ### Frontend (optional demo UI)
 
-A single static page, `src/main/resources/static/index.html` (plain HTML/CSS/JS, no build step, no framework). Spring Boot serves anything under `static/` automatically, so after `mvn spring-boot:run` open **http://localhost:8080/**. Because the page is served by the same app, there is no CORS configuration. It only calls the REST API described below; no backend code was changed for it.
+A single static page, `src/main/resources/static/index.html` (plain HTML/CSS/JS, no build step, no framework). Spring Boot serves anything under `static/` automatically, so after `mvn spring-boot:run` open **http://localhost:8080/**. Because the page is served by the same app, there is no CORS configuration. It only calls the REST API described below.
 
-What it covers: search with all filters (`category`, `author`, `title`, `minLikes`), server-side sorting and paging (`sort`, `page`, `size`), per-category counts (`/api/posts/stats/categories`), create/edit/delete own posts, like/unlike, file upload and display of images/videos, paginated reviews with create/edit/like, and user registration. "Acting as" in the header sets the `X-User-Id` header (see the authentication note below); the chosen user is remembered in `localStorage`. All user text is HTML-escaped before rendering.
+What it covers: search with all filters (`category`, `author`, `title`, `minLikes`), server-side sorting and paging (`sort`, `page`, `size`), per-category counts (`/api/posts/stats/categories`), create/edit/delete own posts, like/unlike, file upload and display of images/videos, paginated reviews with create/edit/like, review deletion, login and user registration. Credentials are kept in memory only, so reloading the page logs out. All user text is HTML-escaped before rendering.
 
 Known UI limitation: the API does not say whether the caller already liked an item, so the UI shows both **Like** and **Unlike** buttons instead of one toggle.
 
 ## 3. Endpoints
 
-`X-User-Id` = required header with the caller's user id on endpoints marked ✍.
+Endpoints marked ✍ need HTTP Basic authentication.
 
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/api/users` | register, body `{username, email, password}` |
-| GET | `/api/users/{id}` | |
+| GET | `/api/users/{id}` | public: id and username only |
+| GET | `/api/profile` ✍ | your account, incl. email |
+| PUT | `/api/profile` ✍ | `{username, email, password?}` |
+| DELETE | `/api/profile` ✍ | delete account and content, 204 |
+| GET | `/api/reviews/{id}` | |
+| DELETE | `/api/reviews/{id}` ✍ | own review only, 204 |
+| DELETE | `/api/media/{id}` ✍ | own post's media only, 204 |
 | POST | `/api/posts` ✍ | create |
 | GET | `/api/posts` | search + paging + sorting (below) |
 | GET | `/api/posts/stats/categories` | post count per category (`@Query` #2) |
@@ -122,8 +137,8 @@ Written for **Windows `cmd`** (one command per line, double quotes, inner quotes
 :: register
 curl -X POST localhost:8080/api/users -H "Content-Type: application/json" -d "{\"username\":\"carol\",\"email\":\"carol@example.com\",\"password\":\"password123\"}"
 
-:: create a post as user 1
-curl -X POST localhost:8080/api/posts -H "Content-Type: application/json" -H "X-User-Id: 1" -d "{\"title\":\"Main bus\",\"category\":\"MALL\",\"blueprintString\":\"0eNqrVkrKKU0tKMrMK1GyUspNLS5OTE9VsiopKk0tVqoFAGbzDDs=\"}"
+:: create a post as alice
+curl -X POST localhost:8080/api/posts -H "Content-Type: application/json" -u alice:password123 -d "{\"title\":\"Main bus\",\"category\":\"MALL\",\"blueprintString\":\"0eNqrVkrKKU0tKMrMK1GyUspNLS5OTE9VsiopKk0tVqoFAGbzDDs=\"}"
 
 :: search: trains with at least 2 likes, title contains "stop", most liked first, 5 per page
 :: (the URL is quoted because & is a special character in cmd)
@@ -132,22 +147,22 @@ curl "localhost:8080/api/posts?category=TRAINS&minLikes=2&title=stop&sort=likeCo
 :: filter by author only
 curl "localhost:8080/api/posts?author=alice"
 
-:: like / unlike as user 2
-curl -X POST localhost:8080/api/posts/1/likes -H "X-User-Id: 2"
-curl -X DELETE localhost:8080/api/posts/1/likes -H "X-User-Id: 2"
+:: like / unlike as bob
+curl -X POST localhost:8080/api/posts/1/likes -u bob:password123
+curl -X DELETE localhost:8080/api/posts/1/likes -u bob:password123
 
-:: upload an image to post 1 (owner is user 1); run it in the folder that contains screenshot.png
-curl -X POST localhost:8080/api/posts/1/media -H "X-User-Id: 1" -F "file=@screenshot.png;type=image/png"
+:: upload an image to post 1 (owner is alice); run it in the folder that contains screenshot.png
+curl -X POST localhost:8080/api/posts/1/media -u alice:password123 -F "file=@screenshot.png;type=image/png"
 
 :: download it
 curl -o out.png localhost:8080/api/media/1
 
 :: review + list reviews (paginated)
-curl -X POST localhost:8080/api/posts/2/reviews -H "Content-Type: application/json" -H "X-User-Id: 1" -d "{\"text\":\"Very compact, thanks!\"}"
+curl -X POST localhost:8080/api/posts/2/reviews -H "Content-Type: application/json" -u alice:password123 -d "{\"text\":\"Very compact, thanks!\"}"
 curl "localhost:8080/api/posts/2/reviews?sort=likeCount,desc&size=5"
 
 :: not your post -> 403
-curl -X PUT localhost:8080/api/posts/1 -H "Content-Type: application/json" -H "X-User-Id: 2" -d "{\"title\":\"Hijack\",\"category\":\"OTHER\",\"blueprintString\":\"0abc\"}"
+curl -X PUT localhost:8080/api/posts/1 -H "Content-Type: application/json" -u bob:password123 -d "{\"title\":\"Hijack\",\"category\":\"OTHER\",\"blueprintString\":\"0abc\"}"
 
 :: validation error -> 400 with fieldErrors
 curl -X POST localhost:8080/api/users -H "Content-Type: application/json" -d "{\"username\":\"x\",\"email\":\"not-an-email\",\"password\":\"short\"}"
@@ -166,6 +181,9 @@ A ready-made Postman collection covering every endpoint (including the multipart
 | `@Transactional` on modifying methods | all service write methods |
 | GET/POST/PUT/DELETE, `@PathVariable/@RequestParam/@RequestBody` | controllers |
 | JSR-303 + `@Valid` | request records in `dto/`, controllers |
+| Spring Security, DB users, BCrypt | `SecurityConfig`, `security/` |
+| Centralized exception handling | `GlobalExceptionHandler` |
+| Swagger / OpenAPI | `OpenApiConfig`, `@Operation` on controllers |
 | Real file upload | `MediaController` + `FileStorageService` + `Media` entity |
 | Pagination + sorting | `GET /api/posts`, `GET /api/posts/{id}/reviews` |
 
@@ -193,7 +211,9 @@ A ready-made Postman collection covering every endpoint (including the multipart
 
 **How is the upload kept safe?** Allow-list of content types, server-generated UUID name (no collisions, no path traversal), resolved path checked to stay inside the upload dir, size limits in `application.properties`, DB row stores the metadata, file removed if the transaction rolls back.
 
-**How is authentication handled, honestly?** It isn't, really: BCrypt-hashed passwords and an `X-User-Id` header with an ownership check in the service. It's a conscious simplification because the course doesn't cover security; real systems use Spring Security with login + JWT/session and take the user from the token, never from a client-controlled header.
+**How does authentication work?** The Basic auth filter reads the `Authorization` header, `DatabaseUserDetailsService` loads the user, BCrypt compares the password, and the resulting `AppUserDetails` is injected with `@AuthenticationPrincipal`.
+
+**401 vs 403?** 401: we don't know who you are (no or wrong credentials). 403: we know, but this isn't yours.
 
 **Why BCrypt?** Salted (same password → different hash) and deliberately slow (adaptive cost factor), which makes brute force expensive. Never store plain or fast-hashed (MD5/SHA) passwords.
 

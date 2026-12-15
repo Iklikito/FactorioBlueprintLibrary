@@ -18,6 +18,10 @@ public interface PostRepository extends JpaRepository<Post, Long> {
     // Method-name query #3: a demo of the derived-query requirement; the real search is the @Query below.
     List<Post> findByCategoryAndAuthorUsername(Category category, String username);
 
+    List<Post> findByAuthorId(Long authorId);
+
+    List<Post> findByLikedById(Long userId);
+
     /**
      * Custom @Query #1: the main search. Every filter is optional: a null parameter switches
      * its condition off, so any combination (or none) works with ONE query.

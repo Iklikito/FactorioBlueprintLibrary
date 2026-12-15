@@ -114,11 +114,6 @@
             "method": "POST",
             "header": [
               {
-                "key": "X-User-Id",
-                "value": "{{userId}}",
-                "type": "text"
-              },
-              {
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
@@ -143,7 +138,22 @@
                 }
               }
             },
-            "description": "Stores the new id in {{postId}}."
+            "description": "Stores the new id in {{postId}}.",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{username}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
           },
           "event": [
             {
@@ -162,11 +172,6 @@
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "X-User-Id",
-                "value": "{{userId}}",
-                "type": "text"
-              },
               {
                 "key": "Content-Type",
                 "value": "application/json",
@@ -192,11 +197,26 @@
                 }
               }
             },
-            "description": "Expected 400 with fieldErrors."
+            "description": "Expected 400 with fieldErrors.",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{username}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
-          "name": "Create post - missing X-User-Id",
+          "name": "Create post - no credentials (401)",
           "request": {
             "method": "POST",
             "header": [
@@ -526,11 +546,6 @@
             "method": "PUT",
             "header": [
               {
-                "key": "X-User-Id",
-                "value": "{{userId}}",
-                "type": "text"
-              },
-              {
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
@@ -555,6 +570,21 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{username}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
             }
           }
         },
@@ -563,11 +593,6 @@
           "request": {
             "method": "PUT",
             "header": [
-              {
-                "key": "X-User-Id",
-                "value": "{{otherUserId}}",
-                "type": "text"
-              },
               {
                 "key": "Content-Type",
                 "value": "application/json",
@@ -594,20 +619,29 @@
                 }
               }
             },
-            "description": "Expected 403."
+            "description": "Expected 403.",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{otherUsername}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Like post",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "X-User-Id",
-                "value": "{{otherUserId}}",
-                "type": "text"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/posts/{{postId}}/likes",
               "host": [
@@ -618,6 +652,21 @@
                 "posts",
                 "{{postId}}",
                 "likes"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{otherUsername}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
               ]
             }
           }
@@ -626,13 +675,7 @@
           "name": "Unlike post",
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "X-User-Id",
-                "value": "{{otherUserId}}",
-                "type": "text"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/posts/{{postId}}/likes",
               "host": [
@@ -644,6 +687,21 @@
                 "{{postId}}",
                 "likes"
               ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{otherUsername}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
             }
           }
         },
@@ -651,37 +709,7 @@
           "name": "Delete post (not owner -> 403)",
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "X-User-Id",
-                "value": "{{otherUserId}}",
-                "type": "text"
-              }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/posts/{{postId}}",
-              "host": [
-                "{{baseUrl}}"
-              ],
-              "path": [
-                "api",
-                "posts",
-                "{{postId}}"
-              ]
-            }
-          }
-        },
-        {
-          "name": "Delete post (owner -> 204)",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "X-User-Id",
-                "value": "{{userId}}",
-                "type": "text"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/posts/{{postId}}",
               "host": [
@@ -693,7 +721,55 @@
                 "{{postId}}"
               ]
             },
-            "description": "Also deletes its reviews, media rows and files. Run this last."
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{otherUsername}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete post (owner -> 204)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/posts/{{postId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "posts",
+                "{{postId}}"
+              ]
+            },
+            "description": "Also deletes its reviews, media rows and files. Run this last.",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{username}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         }
       ]
@@ -716,13 +792,7 @@
           ],
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "X-User-Id",
-                "value": "{{userId}}",
-                "type": "text"
-              }
-            ],
+            "header": [],
             "body": {
               "mode": "formdata",
               "formdata": [
@@ -746,7 +816,22 @@
                 "media"
               ]
             },
-            "description": "multipart/form-data, field name 'file'. After import, click 'Select Files' for the file field."
+            "description": "multipart/form-data, field name 'file'. After import, click 'Select Files' for the file field.",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{username}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
           }
         },
         {
@@ -766,6 +851,29 @@
               ]
             }
           }
+        },
+        {
+          "name": "Delete media (owner -> 204)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/media/{{mediaId}}",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{username}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
         }
       ]
     },
@@ -777,11 +885,6 @@
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "X-User-Id",
-                "value": "{{otherUserId}}",
-                "type": "text"
-              },
               {
                 "key": "Content-Type",
                 "value": "application/json",
@@ -808,6 +911,21 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{otherUsername}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
             }
           },
           "event": [
@@ -827,11 +945,6 @@
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "X-User-Id",
-                "value": "{{otherUserId}}",
-                "type": "text"
-              },
               {
                 "key": "Content-Type",
                 "value": "application/json",
@@ -858,6 +971,21 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{otherUsername}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
             }
           }
         },
@@ -903,11 +1031,6 @@
             "method": "PUT",
             "header": [
               {
-                "key": "X-User-Id",
-                "value": "{{otherUserId}}",
-                "type": "text"
-              },
-              {
                 "key": "Content-Type",
                 "value": "application/json",
                 "type": "text"
@@ -932,6 +1055,21 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{otherUsername}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
             }
           }
         },
@@ -940,11 +1078,6 @@
           "request": {
             "method": "PUT",
             "header": [
-              {
-                "key": "X-User-Id",
-                "value": "{{userId}}",
-                "type": "text"
-              },
               {
                 "key": "Content-Type",
                 "value": "application/json",
@@ -970,6 +1103,21 @@
                   "language": "json"
                 }
               }
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{username}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
             }
           }
         },
@@ -977,13 +1125,7 @@
           "name": "Like review",
           "request": {
             "method": "POST",
-            "header": [
-              {
-                "key": "X-User-Id",
-                "value": "{{userId}}",
-                "type": "text"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/reviews/{{reviewId}}/likes",
               "host": [
@@ -995,6 +1137,21 @@
                 "{{reviewId}}",
                 "likes"
               ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{username}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
             }
           }
         },
@@ -1002,13 +1159,7 @@
           "name": "Unlike review",
           "request": {
             "method": "DELETE",
-            "header": [
-              {
-                "key": "X-User-Id",
-                "value": "{{userId}}",
-                "type": "text"
-              }
-            ],
+            "header": [],
             "url": {
               "raw": "{{baseUrl}}/api/reviews/{{reviewId}}/likes",
               "host": [
@@ -1019,6 +1170,175 @@
                 "reviews",
                 "{{reviewId}}",
                 "likes"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{username}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get review",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/reviews/{{reviewId}}"
+          }
+        },
+        {
+          "name": "Delete review (owner -> 204)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/reviews/{{reviewId}}",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{otherUsername}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Profile",
+      "item": [
+        {
+          "name": "Get my profile",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/profile",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{username}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get profile - wrong password (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/profile",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{username}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "wrong-password",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update my profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/profile",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"alice\", \"email\": \"alice@example.com\"}"
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "{{username}}",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "{{password}}",
+                  "type": "string"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Register temporary user",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/users",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"username\": \"postman_temp\", \"email\": \"postman_temp@example.com\", \"password\": \"password123\"}"
+            }
+          }
+        },
+        {
+          "name": "Delete temporary account (204)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/profile",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "postman_temp",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "password123",
+                  "type": "string"
+                }
               ]
             }
           }
@@ -1056,6 +1376,18 @@
     {
       "key": "newUserId",
       "value": ""
+    },
+    {
+      "key": "username",
+      "value": "alice"
+    },
+    {
+      "key": "otherUsername",
+      "value": "bob"
+    },
+    {
+      "key": "password",
+      "value": "password123"
     }
   ]
 }

@@ -56,6 +56,18 @@ public class User {
         return password;
     }
 
+    public void setUsername(String username) {
+        this.username = username;
+    }
+
+    public void setEmail(String email) {
+        this.email = email;
+    }
+
+    public void setPassword(String passwordHash) {
+        this.password = passwordHash;
+    }
+
     /*
      * equals/hashCode on the id: users live in Set<User> (likedBy), and Hibernate may hand us
      * lazy proxies, so we compare through getId() and use a constant hashCode.
