@@ -1344,6 +1344,53 @@
           }
         }
       ]
+    },
+    {
+      "name": "Localization",
+      "item": [
+        {
+          "name": "404 in Georgian (default)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/posts/999999"
+          }
+        },
+        {
+          "name": "404 in English",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": "{{baseUrl}}/api/posts/999999"
+          }
+        },
+        {
+          "name": "404 with ?lang=en",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/posts/999999?lang=en"
+          }
+        },
+        {
+          "name": "401 in English",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept-Language",
+                "value": "en"
+              }
+            ],
+            "url": "{{baseUrl}}/api/profile"
+          }
+        }
+      ]
     }
   ],
   "variable": [

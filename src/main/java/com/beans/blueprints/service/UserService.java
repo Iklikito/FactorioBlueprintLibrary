@@ -9,6 +9,9 @@ import com.beans.blueprints.exception.BadRequestException;
 import com.beans.blueprints.exception.ConflictException;
 import com.beans.blueprints.exception.ResourceNotFoundException;
 import com.beans.blueprints.repository.UserRepository;
+import com.beans.blueprints.logging.LogSafe;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,6 +20,8 @@ import java.nio.charset.StandardCharsets;
 
 @Service
 public class UserService {
+
+    private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -33,14 +38,18 @@ public class UserService {
         String email = request.email().trim();
 
         if (userRepository.existsByUsername(username)) {
-            throw new ConflictException("Username '" + username + "' is already taken");
+            log.warn("Rejected: username '{}' is already taken", LogSafe.clean(username));
+            throw new ConflictException("error.conflict.username", username);
         }
         if (userRepository.findByEmail(email).isPresent()) {
-            throw new ConflictException("Email '" + email + "' is already registered");
+            log.warn("Rejected: an email address is already registered");
+            throw new ConflictException("error.conflict.email", email);
         }
 
         User user = new User(username, email, encode(request.password()));
-        return UserResponse.from(userRepository.save(user));
+        User saved = userRepository.save(user);
+        log.info("User registered: id={} username='{}'", saved.getId(), LogSafe.clean(username));
+        return UserResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -60,10 +69,12 @@ public class UserService {
         String email = request.email().trim();
 
         if (!username.equals(user.getUsername()) && userRepository.existsByUsername(username)) {
-            throw new ConflictException("Username '" + username + "' is already taken");
+            log.warn("Rejected: username '{}' is already taken", LogSafe.clean(username));
+            throw new ConflictException("error.conflict.username", username);
         }
         if (userRepository.findByEmail(email).filter(other -> !other.getId().equals(id)).isPresent()) {
-            throw new ConflictException("Email '" + email + "' is already registered");
+            log.warn("Rejected: an email address is already registered");
+            throw new ConflictException("error.conflict.email", email);
         }
 
         user.setUsername(username);
@@ -71,13 +82,14 @@ public class UserService {
         if (request.password() != null) {
             user.setPassword(encode(request.password()));
         }
+        log.info("Profile updated: userId={} passwordChanged={}", id, request.password() != null);
         return UserResponse.from(user);
     }
 
     /** BCrypt's limit is 72 BYTES; non-ASCII characters take more than one. */
     private String encode(String password) {
         if (password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new BadRequestException("Password is too long (72 bytes maximum)");
+            throw new BadRequestException("error.password.tooLong");
         }
         return passwordEncoder.encode(password);
     }

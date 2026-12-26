@@ -33,6 +33,8 @@ com.beans.blueprints
 ├── dto/          records exposed to clients (requests + responses)
 ├── exception/    custom exceptions + @RestControllerAdvice
 ├── security/     UserDetails from the database, 401/403 handling
+├── logging/      request log filter, login audit events, LogSafe
+├── i18n/         Messages helper, locale resolver
 └── config/       @Configuration (security rules, OpenAPI, PasswordEncoder, storage) + seed data
 ```
 
@@ -78,6 +80,24 @@ com.beans.blueprints
 - **Public:** reading posts, reviews, media and usernames; registering; Swagger UI. The H2 console is left open for development (local connections only by default).
 - **Account deletion** removes the user's posts, reviews, likes and files in one transaction and corrects like counts.
 - **JSON only** applies to API data. File upload stays `multipart/form-data` and download returns the raw bytes, avoiding Base64 overhead and keeping video seeking.
+
+### Logging
+
+- **Provider:** Logback, Spring Boot's default. `logback-spring.xml` holds the configuration, and `<springProfile>` blocks pick the profile.
+- **Profiles:** `dev` is the default (`spring.profiles.default=dev`): DEBUG for our code, console plus files. `prod` (`--spring.profiles.active=prod`): INFO, files, and only WARN or above on the console. `application-prod.properties` also turns the H2 console off.
+- **Files** (folder set by `app.log.dir`, default `./logs`): `blueprints.log` has everything. `blueprints-error.log` has ERROR only, i.e. server errors with stack traces. Both roll daily or at 10 MB, are gzipped into `logs/archive/`, and are deleted after 30 days (90 for errors) or when the size cap is reached.
+- **Pattern:** time, level, thread, request id, logger, message. The request id is also returned in the `X-Request-Id` header, so one failing call can be found in the log.
+- **What is logged:** one line per API call (`RequestLoggingFilter`); create, update and delete of posts, reviews, media and accounts (services); failed logins (`AuthenticationAuditListener`); ownership violations; every handled error (`GlobalExceptionHandler`). Levels: 5xx is ERROR, 401 and 403 are WARN, other 4xx are INFO, likes and successful logins are DEBUG.
+- **What is never logged:** passwords, the Authorization header, request bodies, the query string, email addresses. Client-error lines contain the exception class but not its message, because messages such as JSON parse errors can echo request content. `LogSafe` replaces control characters in usernames so they cannot forge log lines.
+
+### Localization (i18n)
+
+- **Languages:** Georgian (`ka`, the default) and English. Texts are in `messages.properties` (Georgian, also the fallback) and `messages_en.properties`.
+- **Choosing the language:** `?lang=en` wins, otherwise the `Accept-Language` header. Without a header, or with an unsupported language such as `fr`, the answer is Georgian. `RequestLocaleResolver` does this and stores nothing between requests. Swagger UI has an Accept-Language dropdown on every operation.
+- **What is translated:** validation messages (annotations use keys such as `{validation.notBlank}`; `I18nConfig` connects Bean Validation to the same files), error messages (exceptions carry a message key and arguments, and `GlobalExceptionHandler` looks the text up), and the status name in the `error` field.
+- **Why exceptions carry keys, not text:** the service layer does not know the caller's language. The handler is the one place that does.
+- **Why `Messages` resolves the locale itself:** a 401 is created in the security filters, before Spring MVC has chosen the locale.
+- **Not translated:** log lines (so they stay searchable), the Swagger descriptions, and the web page's own labels.
 
 ### Known limitations (honest list)
 - No rate limiting on login attempts, and no HTTPS in this local setup.
@@ -184,6 +204,8 @@ A ready-made Postman collection covering every endpoint (including the multipart
 | Spring Security, DB users, BCrypt | `SecurityConfig`, `security/` |
 | Centralized exception handling | `GlobalExceptionHandler` |
 | Swagger / OpenAPI | `OpenApiConfig`, `@Operation` on controllers |
+| Logging (console + rolling files, profiles) | `logback-spring.xml`, `logging/`, `application-prod.properties` |
+| Localization (ka + en) | `messages*.properties`, `I18nConfig`, `i18n/` |
 | Real file upload | `MediaController` + `FileStorageService` + `Media` entity |
 | Pagination + sorting | `GET /api/posts`, `GET /api/posts/{id}/reviews` |
 
@@ -212,6 +234,14 @@ A ready-made Postman collection covering every endpoint (including the multipart
 **How is the upload kept safe?** Allow-list of content types, server-generated UUID name (no collisions, no path traversal), resolved path checked to stay inside the upload dir, size limits in `application.properties`, DB row stores the metadata, file removed if the transaction rolls back.
 
 **How does authentication work?** The Basic auth filter reads the `Authorization` header, `DatabaseUserDetailsService` loads the user, BCrypt compares the password, and the resulting `AppUserDetails` is injected with `@AuthenticationPrincipal`.
+
+**How does the language get chosen?** `RequestLocaleResolver`: `?lang`, then `Accept-Language`, then Georgian. The same locale is used for validation messages and error texts.
+
+**Why can't the exception handler just use the exception message?** The exception only holds a key. The handler translates it using the request's language.
+
+**Why log request ids?** They tie every line of one request together, even when requests overlap.
+
+**What must never reach a log?** Passwords, tokens, the Authorization header, request bodies. See the Logging section.
 
 **401 vs 403?** 401: we don't know who you are (no or wrong credentials). 403: we know, but this isn't yours.
 

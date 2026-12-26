@@ -14,6 +14,8 @@ import com.beans.blueprints.exception.BadRequestException;
 import com.beans.blueprints.exception.ForbiddenException;
 import com.beans.blueprints.exception.ResourceNotFoundException;
 import com.beans.blueprints.repository.PostRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +26,8 @@ import java.util.TreeSet;
 
 @Service
 public class PostService {
+
+    private static final Logger log = LoggerFactory.getLogger(PostService.class);
 
     private static final Set<String> SORTABLE_PROPERTIES = new TreeSet<>(Set.of("id", "title", "category", "likeCount", "createdAt"));
 
@@ -43,7 +47,9 @@ public class PostService {
     public PostResponse create(Long callerId, PostRequest request) {
         User author = userService.getEntity(callerId);
         Post post = new Post(request.title().trim(), request.category(), request.blueprintString(), author);
-        return PostResponse.from(postRepository.save(post));
+        Post saved = postRepository.save(post);
+        log.info("Post created: id={} authorId={} category={}", saved.getId(), callerId, saved.getCategory());
+        return PostResponse.from(saved);
     }
 
     /**
@@ -78,6 +84,7 @@ public class PostService {
         post.setCategory(request.category());
         post.setBlueprintString(request.blueprintString());
         // No save() call needed: the entity is managed, so Hibernate's dirty checking flushes the UPDATE on commit.
+        log.info("Post updated: id={} by userId={}", id, callerId);
         return PostResponse.from(post);
     }
 
@@ -88,6 +95,7 @@ public class PostService {
 
         List<String> filesOnDisk = post.getMedia().stream().map(Media::getStoredFileName).toList();
         postRepository.delete(post); // cascades to media rows and reviews
+        log.info("Post deleted: id={} by userId={} mediaFiles={}", id, callerId, filesOnDisk.size());
         fileStorageService.deleteAfterCommit(filesOnDisk);
     }
 
@@ -100,6 +108,7 @@ public class PostService {
         if (post.getLikedBy().add(user)) {
             post.setLikeCount(post.getLikedBy().size());
         }
+        log.debug("Post {} liked by user {} (likes={})", id, callerId, post.getLikeCount());
         return new LikeResponse(post.getId(), post.getLikeCount(), true);
     }
 
@@ -111,6 +120,7 @@ public class PostService {
         if (post.getLikedBy().remove(user)) {
             post.setLikeCount(post.getLikedBy().size());
         }
+        log.debug("Post {} unliked by user {} (likes={})", id, callerId, post.getLikeCount());
         return new LikeResponse(post.getId(), post.getLikeCount(), false);
     }
 
@@ -128,7 +138,8 @@ public class PostService {
 
     private void requireOwner(Post post, Long callerId) {
         if (!post.getAuthor().getId().equals(callerId)) {
-            throw new ForbiddenException("You can only modify your own posts");
+            log.warn("Forbidden: user {} tried to modify post {} owned by {}", callerId, post.getId(), post.getAuthor().getId());
+            throw new ForbiddenException("error.forbidden.post.modify");
         }
     }
 
@@ -139,8 +150,8 @@ public class PostService {
     private static void validateSort(Pageable pageable) {
         pageable.getSort().forEach(order -> {
             if (!SORTABLE_PROPERTIES.contains(order.getProperty())) {
-                throw new BadRequestException(
-                        "Cannot sort by '" + order.getProperty() + "'. Allowed: " + SORTABLE_PROPERTIES);
+                throw new BadRequestException("error.sort.invalid",
+                        order.getProperty(), String.join(", ", SORTABLE_PROPERTIES));
             }
         });
     }

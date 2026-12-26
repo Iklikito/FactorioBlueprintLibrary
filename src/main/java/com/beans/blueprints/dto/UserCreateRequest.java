@@ -6,8 +6,16 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record UserCreateRequest(
-        @NotBlank @Size(min = 3, max = 30) @Pattern(regexp = "[^:]*", message = "must not contain ':'") String username,
-        @NotBlank @Email @Size(max = 254) String email,
+        @NotBlank(message = "{validation.notBlank}")
+        @Size(min = 3, max = 30, message = "{validation.size.range}")
+        @Pattern(regexp = "[^:]*", message = "{validation.username.colon}")
+        String username,
+        @NotBlank(message = "{validation.notBlank}")
+        @Email(message = "{validation.email}")
+        @Size(max = 254, message = "{validation.size.max}")
+        String email,
         // BCrypt only uses the first 72 bytes, hence the upper bound
-        @NotBlank @Size(min = 8, max = 72) String password) {
+        @NotBlank(message = "{validation.notBlank}")
+        @Size(min = 8, max = 72, message = "{validation.size.range}")
+        String password) {
 }

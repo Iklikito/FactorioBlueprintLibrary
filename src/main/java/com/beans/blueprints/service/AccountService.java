@@ -7,6 +7,8 @@ import com.beans.blueprints.entity.User;
 import com.beans.blueprints.repository.PostRepository;
 import com.beans.blueprints.repository.ReviewRepository;
 import com.beans.blueprints.repository.UserRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,6 +17,8 @@ import java.util.List;
 /** Account deletion touches every kind of data, so it has its own service. All or nothing. */
 @Service
 public class AccountService {
+
+    private static final Logger log = LoggerFactory.getLogger(AccountService.class);
 
     private final UserService userService;
     private final UserRepository userRepository;
@@ -62,5 +66,6 @@ public class AccountService {
         // 4) Nothing references the user any more
         userRepository.delete(user);
         fileStorageService.deleteAfterCommit(files);
+        log.info("Account deleted: userId={} posts={} files={}", userId, posts.size(), files.size());
     }
 }

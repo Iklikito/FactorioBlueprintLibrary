@@ -12,6 +12,8 @@ import com.beans.blueprints.exception.ForbiddenException;
 import com.beans.blueprints.exception.ResourceNotFoundException;
 import com.beans.blueprints.repository.PostRepository;
 import com.beans.blueprints.repository.ReviewRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +23,8 @@ import java.util.TreeSet;
 
 @Service
 public class ReviewService {
+
+    private static final Logger log = LoggerFactory.getLogger(ReviewService.class);
 
     private static final Set<String> SORTABLE_PROPERTIES = new TreeSet<>(Set.of("id", "likeCount", "createdAt"));
 
@@ -43,7 +47,9 @@ public class ReviewService {
         User author = userService.getEntity(callerId);
 
         Review review = new Review(request.text().trim(), author, post);
-        return ReviewResponse.from(reviewRepository.save(review));
+        Review saved = reviewRepository.save(review);
+        log.info("Review created: id={} postId={} authorId={}", saved.getId(), postId, callerId);
+        return ReviewResponse.from(saved);
     }
 
     @Transactional(readOnly = true)
@@ -61,6 +67,7 @@ public class ReviewService {
         requireOwner(review, callerId);
 
         review.setText(request.text().trim());
+        log.info("Review updated: id={} by userId={}", id, callerId);
         return ReviewResponse.from(review);
     }
 
@@ -74,6 +81,7 @@ public class ReviewService {
         Review review = findReview(id);
         requireOwner(review, callerId);
         reviewRepository.delete(review);
+        log.info("Review deleted: id={} by userId={}", id, callerId);
     }
 
     @Transactional
@@ -84,6 +92,7 @@ public class ReviewService {
         if (review.getLikedBy().add(user)) {
             review.setLikeCount(review.getLikedBy().size());
         }
+        log.debug("Review {} liked by user {} (likes={})", id, callerId, review.getLikeCount());
         return new LikeResponse(review.getId(), review.getLikeCount(), true);
     }
 
@@ -95,6 +104,7 @@ public class ReviewService {
         if (review.getLikedBy().remove(user)) {
             review.setLikeCount(review.getLikedBy().size());
         }
+        log.debug("Review {} unliked by user {} (likes={})", id, callerId, review.getLikeCount());
         return new LikeResponse(review.getId(), review.getLikeCount(), false);
     }
 
@@ -102,8 +112,8 @@ public class ReviewService {
     private static void validateSort(Pageable pageable) {
         pageable.getSort().forEach(order -> {
             if (!SORTABLE_PROPERTIES.contains(order.getProperty())) {
-                throw new BadRequestException(
-                        "Cannot sort by '" + order.getProperty() + "'. Allowed: " + SORTABLE_PROPERTIES);
+                throw new BadRequestException("error.sort.invalid",
+                        order.getProperty(), String.join(", ", SORTABLE_PROPERTIES));
             }
         });
     }
@@ -115,7 +125,8 @@ public class ReviewService {
 
     private void requireOwner(Review review, Long callerId) {
         if (!review.getAuthor().getId().equals(callerId)) {
-            throw new ForbiddenException("You can only modify your own reviews");
+            log.warn("Forbidden: user {} tried to modify review {} owned by {}", callerId, review.getId(), review.getAuthor().getId());
+            throw new ForbiddenException("error.forbidden.review.modify");
         }
     }
 }

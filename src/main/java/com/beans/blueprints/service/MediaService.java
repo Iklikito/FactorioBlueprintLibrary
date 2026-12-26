@@ -7,6 +7,8 @@ import com.beans.blueprints.exception.ForbiddenException;
 import com.beans.blueprints.exception.ResourceNotFoundException;
 import com.beans.blueprints.repository.MediaRepository;
 import com.beans.blueprints.repository.PostRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +18,8 @@ import java.util.List;
 
 @Service
 public class MediaService {
+
+    private static final Logger log = LoggerFactory.getLogger(MediaService.class);
 
     private final MediaRepository mediaRepository;
     private final PostRepository postRepository;
@@ -38,7 +42,8 @@ public class MediaService {
         Post post = postRepository.findById(postId)
                 .orElseThrow(() -> new ResourceNotFoundException("Post", postId));
         if (!post.getAuthor().getId().equals(callerId)) {
-            throw new ForbiddenException("You can only attach media to your own posts");
+            log.warn("Forbidden: user {} tried to attach media to post {} owned by {}", callerId, postId, post.getAuthor().getId());
+            throw new ForbiddenException("error.forbidden.media.attach");
         }
 
         // 1) bytes to disk (validates type/emptiness first), 2) metadata to the DB.
@@ -47,7 +52,10 @@ public class MediaService {
 
         Media media = new Media(stored.originalFileName(), stored.storedFileName(), stored.contentType(), stored.size());
         post.addMedia(media);
-        return MediaResponse.from(mediaRepository.save(media));
+        Media saved = mediaRepository.save(media);
+        log.info("Media uploaded: id={} postId={} userId={} type={} bytes={}",
+                saved.getId(), postId, callerId, stored.contentType(), stored.size());
+        return MediaResponse.from(saved);
     }
 
     @Transactional
@@ -56,9 +64,11 @@ public class MediaService {
                 .orElseThrow(() -> new ResourceNotFoundException("Media", mediaId));
         Post post = media.getPost();
         if (!post.getAuthor().getId().equals(callerId)) {
-            throw new ForbiddenException("You can only delete media from your own posts");
+            log.warn("Forbidden: user {} tried to delete media {} of post {}", callerId, mediaId, post.getId());
+            throw new ForbiddenException("error.forbidden.media.delete");
         }
         post.getMedia().remove(media); // orphanRemoval deletes the row
+        log.info("Media deleted: id={} postId={} by userId={}", mediaId, post.getId(), callerId);
         fileStorageService.deleteAfterCommit(List.of(media.getStoredFileName()));
     }
 

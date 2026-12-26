@@ -4,6 +4,8 @@ import com.beans.blueprints.config.StorageProperties;
 import com.beans.blueprints.exception.BadRequestException;
 import com.beans.blueprints.exception.ResourceNotFoundException;
 import com.beans.blueprints.exception.StorageException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
@@ -30,6 +32,8 @@ import java.util.UUID;
 @Service
 public class FileStorageService {
 
+    private static final Logger log = LoggerFactory.getLogger(FileStorageService.class);
+
     /** Allowed content type -> extension we write. The extension comes from here, not from the client. */
     private static final Map<String, String> ALLOWED_TYPES = Map.of(
             "image/png", "png",
@@ -54,13 +58,13 @@ public class FileStorageService {
 
     public StoredFile store(MultipartFile file) {
         if (file == null || file.isEmpty()) {
-            throw new BadRequestException("File is empty");
+            throw new BadRequestException("error.file.empty");
         }
 
         String contentType = file.getContentType() == null ? "" : file.getContentType().toLowerCase(Locale.ROOT);
         String extension = ALLOWED_TYPES.get(contentType);
         if (extension == null) {
-            throw new BadRequestException("Unsupported file type '" + contentType + "'. Allowed: png, jpg, mp4, webm");
+            throw new BadRequestException("error.file.unsupportedType", contentType);
         }
 
         String storedName = UUID.randomUUID() + "." + extension;
@@ -78,7 +82,7 @@ public class FileStorageService {
     public Resource load(String storedFileName) {
         Path path = resolveInsideRoot(storedFileName);
         if (!Files.isReadable(path)) {
-            throw new ResourceNotFoundException("File content is missing on disk");
+            throw new ResourceNotFoundException("error.file.missing");
         }
         return new FileSystemResource(path);
     }
@@ -88,6 +92,7 @@ public class FileStorageService {
             Files.deleteIfExists(resolveInsideRoot(storedFileName));
         } catch (IOException | RuntimeException e) {
             // Best effort: an orphaned file is harmless, a failed cleanup must not break the request.
+            log.warn("Could not delete stored file {}: {}", storedFileName, e.getClass().getSimpleName());
         }
     }
 
@@ -123,7 +128,7 @@ public class FileStorageService {
     private Path resolveInsideRoot(String name) {
         Path resolved = root.resolve(name).normalize();
         if (!resolved.startsWith(root)) {
-            throw new BadRequestException("Invalid file name");
+            throw new BadRequestException("error.file.invalidName");
         }
         return resolved;
     }
