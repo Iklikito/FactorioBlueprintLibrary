@@ -7,7 +7,8 @@ import java.util.Locale;
 
 /**
  * Picks the response language: ?lang=en wins, otherwise the Accept-Language header, otherwise the
- * default (Georgian). Unsupported languages such as fr also fall back to the default.
+ * default (Georgian). Unsupported languages such as fr also fall back to the default, even if
+ * the browser sends Accept-Language: en together with ?lang=fr.
  * Stateless, like the rest of the API: nothing is stored in a session or cookie.
  */
 public class RequestLocaleResolver extends AcceptHeaderLocaleResolver {
@@ -22,6 +23,8 @@ public class RequestLocaleResolver extends AcceptHeaderLocaleResolver {
                     return supported;
                 }
             }
+            // An explicit but unsupported ?lang=fr means "not available": use the default, not the header
+            return getDefaultLocale();
         }
         return super.resolveLocale(request);
     }
